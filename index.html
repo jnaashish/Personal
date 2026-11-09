@@ -296,6 +296,14 @@ tbody td:first-child{color:var(--ink);font-weight:500}
 .cat-computed{font-family:'IBM Plex Mono',monospace;font-size:13px;color:var(--ink2);font-weight:600;text-align:right;padding-right:4px}
 .excess-pos{color:var(--success);font-weight:700}
 .excess-neg{color:var(--danger);font-weight:700}
+.seg-row{display:grid;grid-template-columns:1.7fr .7fr .7fr .9fr .5fr .9fr .9fr .9fr 1fr 1fr 1fr .9fr auto;gap:6px;align-items:center;padding:8px 4px;border-bottom:1px solid var(--bg2);font-size:13px;min-width:1350px}
+.seg-row.hd{font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--muted);text-transform:uppercase;border-bottom:2px solid var(--border)}
+.seg-row input[type=text],.seg-row input[type=number],.seg-row select{background:var(--surface2);border:1.5px solid var(--border);border-radius:8px;padding:6px 8px;font-family:'IBM Plex Mono',monospace;font-size:12px;width:100%;outline:none}
+.floor-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
+.floor-kpis div{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:10px 12px}
+.floor-kpis b{display:block;font-family:'Playfair Display',serif;font-size:17px}
+.floor-kpis small{font-size:10px;color:var(--muted);text-transform:uppercase;font-family:'IBM Plex Mono',monospace}
+
 </style>
 </head>
 <body>
@@ -336,7 +344,9 @@ tbody td:first-child{color:var(--ink);font-weight:500}
     </div>
     <button class="btn bs sm" id="sync-btn" onclick="fsPull()" style="width:100%;margin-bottom:8px;justify-content:center;display:none">⟳ Sync Now</button>
     <button class="btn bs sm" id="backup-btn" onclick="triggerDriveBackup(true)" style="width:100%;margin-bottom:8px;justify-content:center;display:none" title="Backup to Google Drive">☁️ Backup to Drive</button>
-    <div class="sbver">v2.3 · <span id="last-sync-sb">—</span> · backup: <span id="last-backup-sb">never</span></div>
+<button class="btn bs sm" onclick="downloadJSON()" style="width:100%;margin-bottom:8px;justify-content:center">💾 Backup (JSON)</button>
+<label class="btn bs sm" style="width:100%;margin-bottom:8px;justify-content:center;cursor:pointer">♻️ Restore<input type="file" accept=".json" hidden onchange="restoreJSON(event)"/></label>
+    <div class="sbver">v2.4 · <span id="last-sync-sb">—</span> · backup: <span id="last-backup-sb">never</span></div>
   </div>
 </aside>
 
@@ -425,6 +435,7 @@ tbody td:first-child{color:var(--ink);font-weight:500}
       </div>
     </div>
   </div>
+  <input id="exp-search" oninput="renderExpTable()" placeholder="🔍 Search description / notes…" style="width:100%;margin-bottom:12px;padding:10px 14px;border:1.5px solid var(--border);border-radius:10px"/>
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px">
     <span style="font-size:11px;font-family:'IBM Plex Mono',monospace;color:var(--muted);text-transform:uppercase;letter-spacing:1px;flex-shrink:0">Category:</span>
     <div class="chips" id="exp-chips" style="margin-bottom:0;flex:1"></div>
@@ -584,7 +595,7 @@ tbody td:first-child{color:var(--ink);font-weight:500}
     </div>
     <div id="ln-cfg-body">
     <div class="loan-config-grid">
-      <div class="fd"><label>Interest Rate (% p.a.)</label><input type="number" id="ln-rate" value="8.5" step="0.05" min="1" max="30" oninput="recalcLoan()"/></div>
+      <div class="fd"><label>Starting Rate (% p.a.)</label><input type="number" id="ln-rate" value="8.5" step="0.05" min="1" max="30" oninput="recalcLoan()"/></div>
       <div class="fd"><label>Loan Tenure (months)</label><input type="number" id="ln-tenure" value="240" min="1" max="360" oninput="recalcLoan()"/></div>
       <div class="fd"><label>EMI Day of Month</label><input type="number" id="ln-emi-day" value="5" min="1" max="28" oninput="recalcLoan()"/></div>
     </div>
@@ -613,6 +624,18 @@ tbody td:first-child{color:var(--ink);font-weight:500}
       </div>
       <div class="fd"><label>&nbsp;</label><div id="ln-emi-preview" style="background:var(--surface2);border:1.5px solid var(--border);border-radius:10px;padding:10px 14px;font-size:13px;color:var(--muted)">Auto-calculated EMI will show here</div></div>
     </div>
+<div class="mt2" style="margin-top:14px">
+  <label style="font-size:12px;font-weight:600;font-family:'IBM Plex Mono',monospace;text-transform:uppercase;color:var(--ink2)">Rate changes (starting rate above applies until the first date)</label>
+  <div id="ln-rate-list" style="margin-top:8px"></div>
+  <div class="flex gap2" style="align-items:center;flex-wrap:wrap">
+    <button class="btn bs sm" onclick="addRateChange()">＋ Add rate change</button>
+    <select id="ln-rate-mode" onchange="recalcLoan()" style="padding:6px 10px;border:1.5px solid var(--border);border-radius:8px">
+      <option value="keep">On rate change: keep EMI (tenure shifts)</option>
+      <option value="recalc">On rate change: recalculate EMI</option>
+    </select>
+  </div>
+</div>
+
     <div class="info-box mt2" id="loan-holiday-note" style="margin-top:14px;display:none"></div>
     </div><!-- end ln-cfg-body -->
   </div>
@@ -728,23 +751,17 @@ tbody td:first-child{color:var(--ink);font-weight:500}
 
 <!-- BUDGET ALLOCATION -->
 <section id="sec-budget" class="sec">
-  <div class="sh" style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px">
-    <div><h2>Budget Allocation</h2><p>Committed rate/sqft per zone, broken into categories — see where you have excess or overspend</p></div>
-    <div class="flex gap2" style="flex-wrap:wrap">
-      <button class="btn bs sm" onclick="loadContractBudgetTemplate()">📋 Load from Contract (Commercial + Residential)</button>
-      <button class="btn bp sm" onclick="om('mo-zone')">＋ Add Zone</button>
-    </div>
+  <div class="sh" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px">
+    <div><h2>Budget Allocation</h2><p>Builder allowance vs what you actually chose — per floor, per segment</p></div>
+    <button class="btn bp sm" onclick="om('mo-floor')">＋ Add Floor</button>
   </div>
-
-
-  <div class="sg" id="bg-kpi-grid">
-    <div class="sc t1"><div class="sl">Total Committed</div><div class="sv" id="bg-total-committed">₹0</div><div class="ss">across all zones</div></div>
-    <div class="sc t2"><div class="sl">Total Actual Used</div><div class="sv" id="bg-total-actual">₹0</div><div class="ss">across all categories</div></div>
-    <div class="sc t3"><div class="sl">Total Excess Available</div><div class="sv" id="bg-total-excess">₹0</div><div class="ss">project-wide pool</div></div>
-    <div class="sc t4"><div class="sl">Zones Tracked</div><div class="sv" id="bg-zone-count">0</div><div class="ss">custom-defined</div></div>
+  <div class="sg">
+    <div class="sc t1"><div class="sl">Builder Contract</div><div class="sv" id="bg-contract">₹0</div><div class="ss" id="bg-contract-sub"></div></div>
+    <div class="sc t3"><div class="sl">Your Effective Cost</div><div class="sv" id="bg-eff">₹0</div><div class="ss" id="bg-eff-sub"></div></div>
+    <div class="sc t4"><div class="sl">Saving / (Overrun)</div><div class="sv" id="bg-save">₹0</div><div class="ss">to deduct from builder</div></div>
+    <div class="sc t2"><div class="sl">Paid to Vendors</div><div class="sv" id="bg-paid">₹0</div><div class="ss" id="bg-paid-sub"></div></div>
   </div>
-
-  <div id="zone-list"></div>
+  <div id="floor-list"></div>
 </section>
 
 </main>
@@ -1110,43 +1127,17 @@ service cloud.firestore {
   </div>
 </div>
 
-<!-- ADD ZONE MODAL -->
-<div class="mo" id="mo-zone">
-  <div class="modal">
-    <h3>Add Zone</h3>
-    <p class="msub">A zone is a floor or group of floors with its own committed rate/sqft — e.g. "GF + Parking (Commercial)"</p>
-    <div class="fd"><label>Zone Name</label><input id="zn-name" placeholder="e.g. Ground Floor Commercial + Parking"/></div>
-    <div class="fg mt2" style="grid-template-columns:1fr 1fr">
-      <div class="fd"><label>Area (sqft)</label><input type="number" id="zn-sqft" placeholder="e.g. 1742"/></div>
-      <div class="fd"><label>Committed Rate (₹/sqft)</label><input type="number" id="zn-rate" placeholder="e.g. 2000"/></div>
-    </div>
-    <div class="ma">
-      <button class="btn bs" onclick="cm('mo-zone')">Cancel</button>
-      <button class="btn bp" onclick="saveZone()">✓ Add Zone</button>
-    </div>
+<div class="mo" id="mo-floor"><div class="modal">
+  <h3>Add Floor</h3><p class="msub">Builder rate is the ₹/sqft in your contract for this floor</p>
+  <div class="fd"><label>Floor name</label><input id="fl-name" placeholder="e.g. Floor 1 – Commercial"/></div>
+  <div class="fg mt2" style="grid-template-columns:1fr 1fr 1fr">
+    <div class="fd"><label>Type</label><select id="fl-type"><option>Commercial</option><option>Residential</option><option>Parking</option><option>Other</option></select></div>
+    <div class="fd"><label>Built-up (sqft)</label><input type="number" id="fl-sqft"/></div>
+    <div class="fd"><label>Builder rate (₹/sqft)</label><input type="number" id="fl-rate"/></div>
   </div>
-</div>
-
-<!-- ADD CATEGORY MODAL -->
-<div class="mo" id="mo-bcat">
-  <div class="modal">
-    <h3>Add Category</h3>
-    <p class="msub" id="bcat-zone-label">Add a cost category within this zone</p>
-    <input type="hidden" id="bcat-zone-id"/>
-    <div class="fd"><label>Category Name</label><input id="bcat-name" placeholder="e.g. Flooring, Bathroom Fittings, Taps…"/></div>
-    <div class="chips mt1" id="bcat-presets" style="margin-bottom:0"></div>
-    <div class="fd mt2"><label>Qty / Area (sqft)</label><input type="number" id="bcat-sqft" placeholder="e.g. 1200 sqft, or a count like 2 bathrooms"/></div>
-    <div class="fg mt2" style="grid-template-columns:1fr 1fr">
-      <div class="fd"><label>Committed Rate (₹/sqft or per unit)</label><input type="number" id="bcat-rate-committed" placeholder="e.g. 120"/></div>
-      <div class="fd"><label>Used Rate (₹/sqft or per unit)</label><input type="number" id="bcat-rate-used" placeholder="e.g. 0" value="0"/></div>
-    </div>
-    <div class="info-box mt2" style="margin-bottom:0">Committed = Qty × Committed Rate. Used = Qty × Used Rate. All three numbers stay editable after adding — the ₹ amounts and excess recalculate automatically.</div>
-    <div class="ma">
-      <button class="btn bs" onclick="cm('mo-bcat')">Cancel</button>
-      <button class="btn bp" onclick="saveBudgetCat()">✓ Add Category</button>
-    </div>
-  </div>
-</div>
+  <label style="display:flex;gap:8px;margin-top:14px;font-size:13px"><input type="checkbox" id="fl-tpl" checked style="width:auto"/> Pre-add standard segments (flooring, bathroom, kitchen, sanitary, doors, windows)</label>
+  <div class="ma"><button class="btn bs" onclick="cm('mo-floor')">Cancel</button><button class="btn bp" onclick="saveFloor()">✓ Add Floor</button></div>
+</div></div>
 
 <div class="toast" id="toast"></div>
 
@@ -1511,6 +1502,7 @@ function renderExpTable(){
   let fil=S.expenses;
   if(expCatFilt!=='all')fil=fil.filter(e=>e.category===expCatFilt);
   if(expSrcFilt!=='all')fil=fil.filter(e=>e.source===expSrcFilt);
+  const q=(document.getElementById('exp-search')?.value||'').toLowerCase();if(q)fil=fil.filter(e=>(e.desc+' '+(e.notes||'')).toLowerCase().includes(q));
   document.getElementById('exp-count').textContent=fil.length+' entries';
   document.getElementById('exp-total').textContent=fmt(fil.reduce((s,e)=>s+e.amount,0));
   if(!fil.length){body.innerHTML='<tr><td colspan="7"><div class="empty"><div class="ei">🧾</div><p>No expenses yet</p></div></td></tr>';return}
@@ -1642,22 +1634,8 @@ function buildXLSContent(docs){
   });
 
   // Sheet 6: Budget Allocation
-  const bgRows=[row([hdr('Zone'),hdr('Zone Area (sqft)'),hdr('Zone Rate (₹/sqft)'),hdr('Category'),hdr('Qty/Sqft'),hdr('Rate Committed'),hdr('Rate Used'),hdr('Committed (₹)'),hdr('Actual Used (₹)'),hdr('Excess/Shortfall (₹)')])];
-  (S.budgetZones||[]).forEach(z=>{
-    const cats=z.categories||[];
-    if(!cats.length){
-      bgRows.push(row([cell(z.name),cell(z.sqft,'Number'),cell(z.rate,'Number'),cell('—'),cell(''),cell(''),cell(''),cell(''),cell(''),cell('')]));
-    } else {
-      cats.forEach((c,i)=>{
-        const committed=(c.sqft||0)*(c.rateCommitted||0), used=(c.sqft||0)*(c.rateUsed||0);
-        bgRows.push(row([
-          cell(i===0?z.name:''), i===0?cell(z.sqft,'Number'):cell(''), i===0?cell(z.rate,'Number'):cell(''),
-          cell(c.name), cell(c.sqft||0,'Number'), cell(c.rateCommitted||0,'Number'), cell(c.rateUsed||0,'Number'),
-          cell(committed,'Number'), cell(used,'Number'), cell(committed-used,'Number')
-        ]));
-      });
-    }
-  });
+  const bgRows=[row(['Floor','Type','Built-up sqft','Builder ₹/sqft','Segment','Unit','Qty','Allowance/unit','Owner supplied','Material/unit','Labour/unit','Transport','Allowance ₹','Actual ₹','Saving ₹','Paid ₹'].map(hdr))];
+migrateFloors();(S.floors||[]).forEach(f=>(f.segments||[]).forEach(s=>{const c=segCalc(s);bgRows.push(row([cell(f.name),cell(f.type||''),cell(f.builtup,'Number'),cell(f.rate,'Number'),cell(s.name),cell(s.unit),cell(s.qty,'Number'),cell(s.allow,'Number'),cell(s.owner===false?'No':'Yes'),cell(s.mat,'Number'),cell(s.lab,'Number'),cell(s.trans,'Number'),cell(c.A,'Number'),cell(c.U,'Number'),cell(c.save,'Number'),cell(s.paid||0,'Number')]));}));
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <?mso-application progid="Excel.Sheet"?>
@@ -2754,6 +2732,7 @@ function selectLoan(id, save) {
   document.getElementById('ln-holiday-emi').value = saved.holidayEmi || 'full_emi';
   document.getElementById('ln-emi-override').value = saved.emiOverride || 0;
   document.getElementById('ln-emi-start').value = saved.emiStart || '';
+  loanRates=(saved.rates||[]).map(r=>({...r}));renderRateList();document.getElementById('ln-rate-mode').value=saved.rateMode||'keep';
 
   recalcLoan();
 }
@@ -2779,6 +2758,7 @@ function saveLoanConfig() {
     holidayEmi: document.getElementById('ln-holiday-emi').value,
     emiStart: document.getElementById('ln-emi-start').value || '',
     emiOverride: parseFloat(document.getElementById('ln-emi-override').value) || 0,
+    rates: loanRates.filter(r=>r.from&&r.rate>0), rateMode: document.getElementById('ln-rate-mode').value,
   };
   localStorage.setItem('bl_loan_cfg_' + selectedLoanId, JSON.stringify(cfg));
   // Also persist into S so it syncs via Firebase
@@ -2843,50 +2823,20 @@ function buildAmortisation(src, cfg) {
   //
   // Key rule: segment_days = next_event_day - current_event_day
   // Last segment runs from last event day to end of month (inclusive)
-  function calcDayAccurateInterest(openingPrincipal, newDisb, adjThisMonth, emiDay, emiAmt, yearNum, monthNum1, capIntIn) {
-    const daysTotal = daysInMonth(yearNum, monthNum1);
-    const dailyRate = (cfg.rate / 100) / 365;
-
-    // Build sorted list of ALL balance-change events in this month {day, delta}
-    // delta > 0 = increases outstanding (disbursement, charge)
-    // delta < 0 = decreases outstanding (EMI payment, prepayment)
-    const events = [];
-
-    // Disbursements — increase outstanding balance
-    (newDisb||[]).forEach(d => events.push({day: d.day, delta: +d.amount, desc:'disb'}));
-
-    // EMI payment — decreases outstanding balance (if applicable this month)
-    if(emiAmt > 0 && emiDay >= 1 && emiDay <= daysTotal) {
-      events.push({day: emiDay, delta: -emiAmt, desc:'emi'});
-    }
-
-    // Adjustments with exact day
-    if(adjThisMonth && adjThisMonth.length) {
-      adjThisMonth.forEach(a => events.push({day: a.day||1, delta: a.delta, desc:'adj'}));
-    }
-
-    // Sort by day
-    events.sort((a,b) => a.day - b.day);
-
-    // Walk segments: balance runs from day 1 until first event, then changes
-    let balance = openingPrincipal + capIntIn;
-    let interest = 0;
-    let prevDay = 1;
-
-    for(const ev of events) {
-      // Days BEFORE this event (prevDay to ev.day - 1, inclusive)
-      const segDays = ev.day - prevDay;
-      if(segDays > 0) interest += balance * dailyRate * segDays;
-      balance += ev.delta;
-      balance = Math.max(0, balance);
-      prevDay = ev.day;
-    }
-    // Days from last event to end of month (inclusive)
-    const remainDays = daysTotal - prevDay + 1;
-    if(remainDays > 0) interest += balance * dailyRate * remainDays;
-
-    return Math.round(Math.max(0, interest));
-  }
+function calcDayAccurateInterest(openingPrincipal,newDisb,adjThisMonth,emiDay,emiAmt,yearNum,monthNum1,capIntIn){
+  const daysTotal=daysInMonth(yearNum,monthNum1),mk=yearNum+'-'+String(monthNum1).padStart(2,'0');
+  const rd=d=>rateOn(mk+'-'+String(d).padStart(2,'0'),cfg);
+  let rate=rd(1);const events=[];
+  (newDisb||[]).forEach(d=>events.push({day:d.day,delta:+d.amount}));
+  if(emiAmt>0&&emiDay>=1&&emiDay<=daysTotal)events.push({day:emiDay,delta:-emiAmt});
+  (adjThisMonth||[]).forEach(a=>events.push({day:a.day||1,delta:a.delta}));
+  for(let d=2;d<=daysTotal;d++){if(rd(d)!==rd(d-1))events.push({day:d,delta:0,rate:rd(d)});}
+  events.sort((a,b)=>a.day-b.day);
+  let bal=openingPrincipal+capIntIn,interest=0,prev=1;
+  for(const ev of events){const seg=ev.day-prev;if(seg>0)interest+=bal*(rate/36500)*seg;bal=Math.max(0,bal+ev.delta);if(ev.rate)rate=ev.rate;prev=ev.day;}
+  const rem=daysTotal-prev+1;if(rem>0)interest+=bal*(rate/36500)*rem;
+  return Math.round(Math.max(0,interest));
+}
 
   const [sy, sm] = firstDisb.split('-').map(Number);
   const today = new Date();
@@ -2919,7 +2869,8 @@ function buildAmortisation(src, cfg) {
   let capInt = 0;       // capitalised interest (only in 'none' mode)
   let emiRecalcDone = false;
 
-  for (let m = 0; m < totalTenure + 60; m++) { // +60 buffer for edge cases
+  let prevRate=null;
+  for (let m = 0; m < totalTenure + 120; m++) { // +60 buffer for edge cases
     const monthIdx = (sm - 1 + m);
     const monthNum = monthIdx % 12;      // 0-based
     const yearNum  = sy + Math.floor(monthIdx / 12);
@@ -2928,6 +2879,7 @@ function buildAmortisation(src, cfg) {
     const isHoliday = m < holidayMonths;
     const isPast    = monthYM < todayYM;
     const isCurrent = monthYM === todayYM;
+    const rNow=rateOn(monthKey+'-'+String(new Date(yearNum,monthNum+1,0).getDate()).padStart(2,'0'),cfg);
 
     // ── Opening balance BEFORE this month's activity ──
     const openingBal = principal + capInt;
@@ -3015,6 +2967,7 @@ function buildAmortisation(src, cfg) {
         principal += capInt;
         capInt = 0;
       }
+      if(prevRate!==null&&rNow!==prevRate&&cfg.rateMode==='recalc'&&cfg.emiOverride===0){const rm=totalTenure-m,ab=principal+capInt,mr=rNow/1200;if(rm>0&&ab>0)stdEMI=Math.round(ab*mr*Math.pow(1+mr,rm)/(Math.pow(1+mr,rm)-1));}
       const balWithInterest = principal + capInt + interest;
       emiPaid = Math.min(stdEMI, balWithInterest);
       intPaid = Math.min(interest, emiPaid);
@@ -3040,6 +2993,7 @@ function buildAmortisation(src, cfg) {
       closingBal,
       disbursed: (disbByMonth[monthKey]||[]).reduce((s,d)=>s+d.amount,0),
     });
+    prevRate=rNow;
 
     if (closingBal <= 0) break;
   }
@@ -3828,234 +3782,64 @@ function renderWork(){
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // ━━━ BUDGET ALLOCATION (Requirement 2) ━━━━━━━━━━━━━━━━━━━
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-const BUDGET_CAT_PRESETS = ['Structure (RCC/Masonry/Steel)','Flooring & Tiles','Bathroom Fittings','Taps & Sanitaryware','Electrical','Plumbing','Painting','Doors & Windows','Miscellaneous'];
+let loanRates=[];
+function renderRateList(){document.getElementById('ln-rate-list').innerHTML=loanRates.map((r,i)=>`<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><span style="font-size:12px;color:var(--muted)">From</span><input type="date" value="${r.from||''}" style="padding:6px 8px;border:1.5px solid var(--border);border-radius:8px" onchange="setRate(${i},'from',this.value)"><input type="number" step="0.05" value="${r.rate||''}" style="width:90px;padding:6px 8px;border:1.5px solid var(--border);border-radius:8px" onchange="setRate(${i},'rate',this.value)"><span style="font-size:12px">% p.a.</span><button class="btn bd sm" onclick="delRate(${i})">×</button></div>`).join('')||'<div style="font-size:12px;color:var(--muted)">No changes — starting rate applies throughout</div>';}
+function addRateChange(){loanRates.push({from:'',rate:''});renderRateList();}
+function setRate(i,k,v){loanRates[i][k]=k==='rate'?(parseFloat(v)||0):v;recalcLoan();}
+function delRate(i){loanRates.splice(i,1);renderRateList();recalcLoan();}
+function rateOn(d,cfg){let r=cfg.rate;(cfg.rates||[]).filter(x=>x.from&&x.rate>0).sort((a,b)=>a.from.localeCompare(b.from)).forEach(x=>{if(x.from<=d)r=x.rate});return r;}
 
-// Category model: {id, name, sqft, rateCommitted, rateUsed}
-// Committed ₹ = sqft × rateCommitted.  Used ₹ = sqft × rateUsed.
-// "sqft" doubles as a generic quantity field for flat/count-based items
-// (e.g. 1 main door, 2 bathrooms) so every category — sqft-based or unit-based —
-// fits the same Qty × Rate arithmetic.
-function catCommitted(c){ return (c.sqft||0)*(c.rateCommitted||0); }
-function catUsed(c){ return (c.sqft||0)*(c.rateUsed||0); }
-
-// One-time migration for categories saved under the old {committed,actual} shape
-function migrateBudgetCats(){
-  (S.budgetZones||[]).forEach(z=>{
-    (z.categories||[]).forEach(c=>{
-      if(c.sqft===undefined){
-        c.sqft = 1;
-        c.rateCommitted = c.committed||0;
-        c.rateUsed = c.actual||0;
-      }
-    });
-  });
-}
-
-// Seed Commercial + Residential zones straight from the MRInfratech contract document:
-// "2 floor of Commercial space 3982 sft @ 2000 Rs/Sft" and "2 floor of Residential
-// house @ 2300 Rs/Sft", total assumed built-up area ~8300 sft.
-// Only line items with an explicit ₹/sft (or flat) rate in the contract are pre-costed;
-// everything else (structure, electrical, plumbing pipework, painting, misc) is bundled
-// into a single "remainder" category so each zone's categories always foot back to the
-// zone's sqft × rate contract value — every rupee is accounted for, and the remainder
-// category is exactly what you have to work with for anything not itemised below.
-function loadContractBudgetTemplate(){
-  if((S.budgetZones||[]).length && !confirm('This will ADD two new zones (Commercial + Residential) seeded from the contract document. Continue?')) return;
-  if(!S.budgetZones) S.budgetZones=[];
-
-  const commSqft = 3982, commRate = 2000;
-  const totalSqft = 8300, resiSqft = Math.max(0, totalSqft - commSqft), resiRate = 2300;
-
-  const commTotal = commSqft*commRate;
-  const commFlooringRate = 60;                        // parking/corridor anti-skid tile @ ₹60/sft
-  const commMainDoor = 50000;                         // flat, per contract (qty 1 × ₹50,000)
-  const commItemised = Math.round(commSqft*commFlooringRate) + commMainDoor;
-  const commRemainder = commTotal - commItemised;
-
-  const resiTotal = resiSqft*resiRate;
-  const resiFlooringRate = 120;                       // granite living/dining/kitchen/rooms @ ₹120/sft
-  const resiKitchen = 10000;                          // sink (₹6000) + main faucet (₹4000) flat allowance
-  const resiItemised = Math.round(resiSqft*resiFlooringRate) + resiKitchen;
-  const resiRemainder = resiTotal - resiItemised;
-
-  S.budgetZones.push({
-    id:uid(), name:'Commercial (Ground + First Floor)', sqft:commSqft, rate:commRate,
-    categories:[
-      {id:uid(), name:'Flooring — Parking/Corridor Anti-skid Tile (contract basic rate)', sqft:commSqft, rateCommitted:commFlooringRate, rateUsed:0},
-      {id:uid(), name:'Main Door (flat, per contract — French polish teak)', sqft:1, rateCommitted:commMainDoor, rateUsed:0},
-      {id:uid(), name:'Windows — Neem wood (enter actual window sqft)', sqft:0, rateCommitted:900, rateUsed:0},
-      {id:uid(), name:'Sanitary ware & CP Fittings (enter bathroom count as qty)', sqft:0, rateCommitted:30000, rateUsed:0},
-      {id:uid(), name:'Structure, Electrical, Plumbing, Painting & Misc (bundled in base rate — remainder)', sqft:1, rateCommitted:commRemainder, rateUsed:0},
-    ]
-  });
-
-  S.budgetZones.push({
-    id:uid(), name:'Residential (Second + Third Floor)', sqft:resiSqft, rate:resiRate,
-    categories:[
-      {id:uid(), name:'Flooring — Granite Living/Dining/Kitchen/Rooms (contract basic rate)', sqft:resiSqft, rateCommitted:resiFlooringRate, rateUsed:0},
-      {id:uid(), name:'Flooring — Toilets Anti-skid Ceramic Tile (enter actual toilet sqft)', sqft:0, rateCommitted:60, rateUsed:0},
-      {id:uid(), name:'Kitchen — Sink & Main Faucet allowance (flat, per contract)', sqft:1, rateCommitted:resiKitchen, rateUsed:0},
-      {id:uid(), name:'Kitchen — Granite backsplash (enter actual sqft)', sqft:0, rateCommitted:150, rateUsed:0},
-      {id:uid(), name:'Windows — Neem wood (enter actual window sqft)', sqft:0, rateCommitted:900, rateUsed:0},
-      {id:uid(), name:'Sanitary ware & CP Fittings (enter bathroom count as qty)', sqft:0, rateCommitted:30000, rateUsed:0},
-      {id:uid(), name:'Structure, Electrical, Plumbing, Painting & Misc (bundled in base rate — remainder)', sqft:1, rateCommitted:resiRemainder, rateUsed:0},
-    ]
-  });
-
-  save(); renderBudget();
-  toast('✓ Commercial + Residential zones loaded from contract — edit qty/rates as needed');
-}
-
-function saveZone(){
-  const name=document.getElementById('zn-name').value.trim();
-  const sqft=parseFloat(document.getElementById('zn-sqft').value)||0;
-  const rate=parseFloat(document.getElementById('zn-rate').value)||0;
-  if(!name){toast('Enter a zone name','e');return}
-  if(!S.budgetZones)S.budgetZones=[];
-  S.budgetZones.push({id:uid(),name,sqft,rate,categories:[]});
-  ['zn-name','zn-sqft','zn-rate'].forEach(i=>document.getElementById(i).value='');
-  save(); cm('mo-zone'); renderBudget();
-  toast('✓ Zone added');
-}
-
-function delZone(id){
-  pDel={type:'zone',id};
-  document.getElementById('del-msg').textContent=`Delete zone "${(S.budgetZones||[]).find(z=>z.id===id)?.name}" and all its categories?`;
-  om('mo-del');
-}
-
-function openBudgetCatModal(zoneId){
-  const z=(S.budgetZones||[]).find(z=>z.id===zoneId);
-  if(!z)return;
-  document.getElementById('bcat-zone-id').value=zoneId;
-  document.getElementById('bcat-zone-label').textContent=`Add a cost category within "${z.name}"`;
-  document.getElementById('bcat-name').value='';
-  document.getElementById('bcat-sqft').value='';
-  document.getElementById('bcat-rate-committed').value='';
-  document.getElementById('bcat-rate-used').value='0';
-  document.getElementById('bcat-presets').innerHTML = BUDGET_CAT_PRESETS.map(p=>`<div class="chip" onclick="document.getElementById('bcat-name').value='${p.replace(/'/g,"\\'")}'">${p}</div>`).join('');
-  om('mo-bcat');
-}
-
-function saveBudgetCat(){
-  const zoneId=document.getElementById('bcat-zone-id').value;
-  const name=document.getElementById('bcat-name').value.trim();
-  const sqft=parseFloat(document.getElementById('bcat-sqft').value)||0;
-  const rateCommitted=parseFloat(document.getElementById('bcat-rate-committed').value)||0;
-  const rateUsed=parseFloat(document.getElementById('bcat-rate-used').value)||0;
-  if(!name){toast('Enter a category name','e');return}
-  const z=(S.budgetZones||[]).find(z=>z.id===zoneId);
-  if(!z)return;
-  if(!z.categories)z.categories=[];
-  z.categories.push({id:uid(),name,sqft,rateCommitted,rateUsed});
-  save(); cm('mo-bcat'); renderBudget();
-  toast('✓ Category added');
-}
-
-function delBudgetCat(zoneId,catId){
-  pDel={type:'bcat',id:catId,zoneId};
-  document.getElementById('del-msg').textContent='Delete this category?';
-  om('mo-del');
-}
-
-function updateBudgetCatField(zoneId,catId,field,value){
-  const z=(S.budgetZones||[]).find(z=>z.id===zoneId);
-  if(!z)return;
-  const c=(z.categories||[]).find(c=>c.id===catId);
-  if(!c)return;
-  c[field]=parseFloat(value)||0;
-  save();
-  renderBudget();
-}
-function updateZoneField(zoneId,field,value){
-  const z=(S.budgetZones||[]).find(z=>z.id===zoneId);
-  if(!z)return;
-  z[field]= field==='name' ? value : (parseFloat(value)||0);
-  save();
-  renderBudget();
-}
-
+const gv=i=>document.getElementById(i).value;
+const SEG_PRESETS=[['Room Flooring','sqft'],['Bathroom Flooring','sqft'],['Bathroom Wall Tiles','sqft'],['Kitchen (platform/dado/sink)','item'],['Sanitary Ware & CP Fittings','room'],['Main Door','item'],['Internal Doors','item'],['Windows','sqft'],['Electrical Fittings','room'],['Painting','sqft'],['Waterproofing','sqft'],['Parking/Corridor Tiles','sqft'],['Staircase Granite','item'],['Lift','item'],['Custom…','item']];
+const SEG_TEMPLATE=['Room Flooring','Bathroom Flooring','Bathroom Wall Tiles','Kitchen (platform/dado/sink)','Sanitary Ware & CP Fittings','Main Door','Windows'];
+function newSeg(n){const p=SEG_PRESETS.find(x=>x[0]===n);return{id:uid(),name:n,unit:p?p[1]:'item',qty:0,allow:0,mat:0,lab:0,trans:0,owner:true,paid:0};}
+function segCalc(s){const A=(s.qty||0)*(s.allow||0);const U=s.owner===false?A:(s.qty||0)*((s.mat||0)+(s.lab||0))+(s.trans||0);return{A,U,save:A-U};}
+function floorCalc(f){let A=0,U=0,paid=0;(f.segments||[]).forEach(s=>{const c=segCalc(s);A+=c.A;U+=c.U;paid+=(s.paid||0);});const contract=(f.builtup||0)*(f.rate||0),eff=contract-(A-U);return{contract,A,U,save:A-U,eff,effRate:f.builtup?eff/f.builtup:0,paid,unalloc:contract-A};}
+function migrateFloors(){if(S.floors)return;S.floors=(S.budgetZones||[]).map(z=>({id:z.id,name:z.name,type:'Commercial',builtup:z.sqft||0,rate:z.rate||0,segments:(z.categories||[]).map(c=>({id:c.id,name:c.name,unit:'sqft',qty:c.sqft||0,allow:c.rateCommitted||0,mat:c.rateUsed||0,lab:0,trans:0,owner:(c.rateUsed||0)>0,paid:0}))}));}
+function saveFloor(){const name=gv('fl-name').trim();if(!name){toast('Enter floor name','e');return}migrateFloors();const f={id:uid(),name,type:gv('fl-type'),builtup:+gv('fl-sqft')||0,rate:+gv('fl-rate')||0,segments:[]};if(document.getElementById('fl-tpl').checked)SEG_TEMPLATE.forEach(n=>f.segments.push(newSeg(n)));S.floors.push(f);['fl-name','fl-sqft','fl-rate'].forEach(i=>document.getElementById(i).value='');save();cm('mo-floor');renderBudget();toast('✓ Floor added');}
+const flr=id=>S.floors.find(f=>f.id===id);
+function setFloor(id,k,v){flr(id)[k]=(k==='name'||k==='type')?v:(parseFloat(v)||0);save();renderBudget();}
+function addSeg(fid){let n=gv('pre-'+fid);if(n==='Custom…'){n=prompt('Segment name');if(!n)return}flr(fid).segments.push(newSeg(n));save();renderBudget();}
+function setSeg(fid,sid,k,v){const s=flr(fid).segments.find(s=>s.id===sid);s[k]=(k==='name'||k==='unit'||k==='owner')?v:(parseFloat(v)||0);save();renderBudget();}
+function delSeg(fid,sid){if(!confirm('Delete this segment?'))return;const f=flr(fid);f.segments=f.segments.filter(s=>s.id!==sid);save();renderBudget();}
+function delFloor(id){if(!confirm('Delete this floor and all its segments?'))return;S.floors=S.floors.filter(f=>f.id!==id);save();renderBudget();}
+function dupFloor(id){const f=flr(id),c=JSON.parse(JSON.stringify(f));c.id=uid();c.name=f.name+' (copy)';c.segments.forEach(s=>{s.id=uid();s.paid=0});S.floors.push(c);save();renderBudget();toast('Floor duplicated — rename it & adjust area/rate');}
 function renderBudget(){
-  migrateBudgetCats();
-  const zones=S.budgetZones||[];
-  const list=document.getElementById('zone-list');
-
-  let totalCommitted=0, totalActual=0;
-
-  if(!zones.length){
-    list.innerHTML='<div class="empty"><div class="ei">🧮</div><p>No zones yet</p><small>Click "＋ Add Zone" to define a floor or group of floors (e.g. Ground Floor Commercial) with its own committed rate/sqft</small></div>';
-  } else {
-    list.innerHTML=zones.map(z=>{
-      const cats=z.categories||[];
-      const zoneCommittedFromRate = (z.sqft||0)*(z.rate||0);
-      const zoneCatCommitted = cats.reduce((s,c)=>s+catCommitted(c),0);
-      const zoneActual = cats.reduce((s,c)=>s+catUsed(c),0);
-      const zoneExcess = zoneCatCommitted - zoneActual;
-      totalCommitted += zoneCatCommitted;
-      totalActual += zoneActual;
-
-      const mismatch = Math.abs(zoneCatCommitted - zoneCommittedFromRate) > 1;
-
-      const catRows = cats.length ? cats.map(c=>{
-        const committed = catCommitted(c);
-        const used = catUsed(c);
-        const excess = committed-used;
-        return `<div class="cat-row">
-          <input value="${c.name}" onchange="updateBudgetCatFieldName('${z.id}','${c.id}',this.value)"/>
-          <input type="number" value="${c.sqft||0}" onchange="updateBudgetCatField('${z.id}','${c.id}','sqft',this.value)" title="Qty / sqft"/>
-          <input type="number" value="${c.rateCommitted||0}" onchange="updateBudgetCatField('${z.id}','${c.id}','rateCommitted',this.value)" title="Committed rate ₹/sqft or per unit"/>
-          <input type="number" value="${c.rateUsed||0}" onchange="updateBudgetCatField('${z.id}','${c.id}','rateUsed',this.value)" title="Used rate ₹/sqft or per unit"/>
-          <span class="cat-computed">${fmt(committed)}</span>
-          <span class="cat-computed">${fmt(used)}</span>
-          <span class="${excess>=0?'excess-pos':'excess-neg'}">${excess>=0?'+':''}${fmt(excess)}</span>
-          <button class="btn bd sm" onclick="delBudgetCat('${z.id}','${c.id}')">×</button>
-        </div>`;
-      }).join('') : '<div class="empty" style="padding:16px"><p>No categories yet — add Flooring, Bathroom, Taps, etc.</p></div>';
-
-      return `<div class="zone-card">
-        <div class="zone-head">
-          <div>
-            <input value="${z.name}" onchange="updateZoneField('${z.id}','name',this.value)" style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;border:none;background:transparent;padding:0;color:var(--ink)"/>
-            <div class="zone-sub">
-              <input type="number" value="${z.sqft||0}" onchange="updateZoneField('${z.id}','sqft',this.value)" style="width:80px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:2px 6px;font-family:'IBM Plex Mono',monospace"/> sqft ×
-              ₹<input type="number" value="${z.rate||0}" onchange="updateZoneField('${z.id}','rate',this.value)" style="width:70px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:2px 6px;font-family:'IBM Plex Mono',monospace"/>/sqft
-              = <strong style="color:var(--ink2)">${fmt(zoneCommittedFromRate)}</strong> committed rate-based budget
-              ${mismatch?`<span class="badge bo" style="margin-left:6px" title="Category totals don't match sqft × rate">⚠ categories ≠ rate budget</span>`:''}
-            </div>
-          </div>
-          <div style="text-align:right">
-            <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;font-family:'IBM Plex Mono',monospace">Zone Excess</div>
-            <div class="${zoneExcess>=0?'excess-pos':'excess-neg'}" style="font-family:'Playfair Display',serif;font-size:20px">${zoneExcess>=0?'+':''}${fmt(zoneExcess)}</div>
-          </div>
-        </div>
-        <div class="cat-table-wrap">
-          <div class="cat-row hd"><span>Category</span><span>Qty/Sqft</span><span>Rate Committed</span><span>Rate Used</span><span>Committed ₹</span><span>Used ₹</span><span>Excess</span><span></span></div>
-          ${catRows}
-        </div>
-        <div class="mt2"><button class="btn bs sm" onclick="openBudgetCatModal('${z.id}')">＋ Add Category</button>
-          <button class="btn bd sm" onclick="delZone('${z.id}')" style="margin-left:6px">Delete Zone</button>
-        </div>
-      </div>`;
-    }).join('');
-  }
-
-  document.getElementById('bg-total-committed').textContent=fmt(totalCommitted);
-  document.getElementById('bg-total-actual').textContent=fmt(totalActual);
-  const totalExcess=totalCommitted-totalActual;
-  const excessEl=document.getElementById('bg-total-excess');
-  excessEl.textContent=(totalExcess>=0?'+':'')+fmt(totalExcess);
-  excessEl.style.color = totalExcess>=0 ? 'var(--success)' : 'var(--danger)';
-  document.getElementById('bg-zone-count').textContent=zones.length;
+  migrateFloors();const fl=S.floors||[];let T={contract:0,eff:0,save:0,paid:0,sqft:0};
+  document.getElementById('floor-list').innerHTML=fl.length?fl.map(f=>{
+    const c=floorCalc(f);T.contract+=c.contract;T.eff+=c.eff;T.save+=c.save;T.paid+=c.paid;T.sqft+=f.builtup||0;
+    const col=c.save>=0?'excess-pos':'excess-neg';
+    const rows=(f.segments||[]).map(s=>{const x=segCalc(s),on=s.owner!==false;return `<div class="seg-row" style="${on?'':'opacity:.65'}">
+      <input type="text" value="${s.name}" onchange="setSeg('${f.id}','${s.id}','name',this.value)"/>
+      <select onchange="setSeg('${f.id}','${s.id}','unit',this.value)">${['sqft','item','room'].map(u=>`<option ${s.unit===u?'selected':''}>${u}</option>`).join('')}</select>
+      <input type="number" value="${s.qty||0}" onchange="setSeg('${f.id}','${s.id}','qty',this.value)"/>
+      <input type="number" value="${s.allow||0}" onchange="setSeg('${f.id}','${s.id}','allow',this.value)"/>
+      <input type="checkbox" ${on?'checked':''} title="Owner supplies this (builder deducts allowance)" onchange="setSeg('${f.id}','${s.id}','owner',this.checked)"/>
+      <input type="number" value="${s.mat||0}" ${on?'':'disabled'} onchange="setSeg('${f.id}','${s.id}','mat',this.value)"/>
+      <input type="number" value="${s.lab||0}" ${on?'':'disabled'} onchange="setSeg('${f.id}','${s.id}','lab',this.value)"/>
+      <input type="number" value="${s.trans||0}" ${on?'':'disabled'} onchange="setSeg('${f.id}','${s.id}','trans',this.value)"/>
+      <span class="cat-computed">${fmt(x.A)}</span><span class="cat-computed">${fmt(x.U)}</span>
+      <span class="${x.save>=0?'excess-pos':'excess-neg'}">${x.save>=0?'+':''}${fmt(x.save)}</span>
+      <input type="number" value="${s.paid||0}" title="Paid so far to vendors" onchange="setSeg('${f.id}','${s.id}','paid',this.value)"/>
+      <button class="btn bd sm" onclick="delSeg('${f.id}','${s.id}')">×</button></div>`}).join('')||'<div class="empty" style="padding:14px"><p>No segments yet</p></div>';
+    return `<div class="zone-card">
+      <div class="zone-head"><div>
+        <input value="${f.name}" onchange="setFloor('${f.id}','name',this.value)" style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;border:none;background:transparent;color:var(--ink)"/>
+        <div class="zone-sub">${f.type||''} · <input type="number" value="${f.builtup||0}" onchange="setFloor('${f.id}','builtup',this.value)" style="width:80px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:2px 6px"/> sqft × ₹<input type="number" value="${f.rate||0}" onchange="setFloor('${f.id}','rate',this.value)" style="width:80px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:2px 6px"/>/sqft builder rate</div></div>
+        <div style="text-align:right"><div class="zone-sub">Builder rate → your effective rate</div><div class="${col}" style="font-family:'Playfair Display',serif;font-size:22px">₹${f.rate||0} → ₹${Math.round(c.effRate)}</div></div></div>
+      <div class="floor-kpis"><div><small>Builder contract</small><b>${fmt(c.contract)}</b></div><div><small>Your effective cost</small><b>${fmt(c.eff)}</b></div><div><small>Saving / (overrun)</small><b class="${col}">${c.save>=0?'+':''}${fmt(c.save)}</b></div><div><small>Allowances carved out</small><b>${fmt(c.A)}</b></div><div><small>Builder's own scope (balance)</small><b style="${c.unalloc<0?'color:var(--danger)':''}">${fmt(c.unalloc)}</b></div><div><small>Paid to vendors</small><b>${fmt(c.paid)}</b></div></div>
+      <div class="cat-table-wrap"><div class="seg-row hd"><span>Segment</span><span>Unit</span><span>Qty</span><span>Builder allow/unit</span><span>Mine?</span><span>Material/unit</span><span>Labour/unit</span><span>Transport (lump)</span><span>Allowance ₹</span><span>Actual ₹</span><span>Saving</span><span>Paid ₹</span><span></span></div>${rows}</div>
+      <div class="mt2 flex gap2" style="flex-wrap:wrap"><select id="pre-${f.id}" style="padding:7px 10px;border:1.5px solid var(--border);border-radius:8px">${SEG_PRESETS.map(p=>`<option>${p[0]}</option>`).join('')}</select><button class="btn bs sm" onclick="addSeg('${f.id}')">＋ Add Segment</button><button class="btn bs sm" onclick="dupFloor('${f.id}')">⧉ Duplicate Floor</button><button class="btn bd sm" onclick="delFloor('${f.id}')">Delete Floor</button></div></div>`;
+  }).join(''):'<div class="empty"><div class="ei">🧮</div><p>No floors yet</p><small>Add a floor with its built-up area and builder rate</small></div>';
+  const set=(i,v)=>document.getElementById(i).textContent=v;
+  set('bg-contract',fmt(T.contract));set('bg-contract-sub',T.sqft?`₹${Math.round(T.contract/T.sqft)}/sqft avg · ${T.sqft} sqft`:'');
+  set('bg-eff',fmt(T.eff));set('bg-eff-sub',T.sqft?`₹${Math.round(T.eff/T.sqft)}/sqft avg`:'');
+  set('bg-save',(T.save>=0?'+':'')+fmt(T.save));document.getElementById('bg-save').style.color=T.save>=0?'var(--success)':'var(--danger)';
+  set('bg-paid',fmt(T.paid));set('bg-paid-sub',T.eff?Math.round(T.paid/T.eff*100)+'% of effective cost':'');
 }
 
-function updateBudgetCatFieldName(zoneId,catId,value){
-  const z=(S.budgetZones||[]).find(z=>z.id===zoneId);
-  if(!z)return;
-  const c=(z.categories||[]).find(c=>c.id===catId);
-  if(!c)return;
-  c.name=value;
-  save();
-}
+function downloadJSON(){const a=document.createElement('a');a.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(S,null,1));a.download='BuildLedger_'+new Date().toISOString().split('T')[0]+'.json';a.click();}
+function restoreJSON(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=x=>{try{const d=JSON.parse(x.target.result),data=d.data||d;if(!data.sources||!data.expenses)throw 0;if(!confirm('Replace ALL current data (and cloud, if connected) with this backup?'))return;S=data;save();location.reload();}catch(_){toast('Not a valid BuildLedger backup','e')}};r.readAsText(f);}
 
 // ━━━ INIT ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 function init(){
