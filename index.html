@@ -304,7 +304,22 @@ tbody td:first-child{color:var(--ink);font-weight:500}
 .floor-kpis b{display:block;font-family:'Playfair Display',serif;font-size:17px}
 .floor-kpis small{font-size:10px;color:var(--muted);text-transform:uppercase;font-family:'IBM Plex Mono',monospace}
 
+.room{border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-top:12px;background:var(--surface2)}
+.room-h{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.room-h input{font-weight:700;border:none;background:transparent;font-size:15px;color:var(--ink);font-family:'IBM Plex Sans',sans-serif}
+.rscroll{overflow-x:auto}
+.ln{display:grid;grid-template-columns:1.8fr .7fr .8fr .9fr .5fr .9fr .9fr .9fr 1fr 1fr 1fr auto;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--bg2);font-size:12px;min-width:1150px}
+.ln.hd{font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--muted);text-transform:uppercase}
+.ln input[type=text],.ln select{background:var(--surface);border:1.5px solid var(--border);border-radius:8px;padding:6px 8px;font-family:'IBM Plex Mono',monospace;font-size:12px;width:100%;outline:none}
+.ln input:disabled{opacity:.45}
+.ln .c::before{content:attr(data-l);display:none;font-size:10px;color:var(--muted);text-transform:uppercase;font-family:'IBM Plex Mono',monospace}
+@media(max-width:768px){.rscroll{overflow:visible}.ln{grid-template-columns:1fr 1fr;min-width:0;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:8px;margin-bottom:8px}.ln.hd{display:none}.ln .c::before{display:block}.ln .c:first-child{grid-column:1/-1}.ln input[type=text],.ln select{font-size:16px}}
 </style>
+<link rel="manifest" href="manifest.json"/>
+<meta name="theme-color" content="#1a1610"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<link rel="apple-touch-icon" href="icon-192.png"/>
 </head>
 <body>
 <div class="shell">
@@ -346,7 +361,7 @@ tbody td:first-child{color:var(--ink);font-weight:500}
     <button class="btn bs sm" id="backup-btn" onclick="triggerDriveBackup(true)" style="width:100%;margin-bottom:8px;justify-content:center;display:none" title="Backup to Google Drive">☁️ Backup to Drive</button>
 <button class="btn bs sm" onclick="downloadJSON()" style="width:100%;margin-bottom:8px;justify-content:center">💾 Backup (JSON)</button>
 <label class="btn bs sm" style="width:100%;margin-bottom:8px;justify-content:center;cursor:pointer">♻️ Restore<input type="file" accept=".json" hidden onchange="restoreJSON(event)"/></label>
-    <div class="sbver">v2.4 · <span id="last-sync-sb">—</span> · backup: <span id="last-backup-sb">never</span></div>
+    <div class="sbver">v2.5 · <span id="last-sync-sb">—</span> · backup: <span id="last-backup-sb">never</span></div>
   </div>
 </aside>
 
@@ -636,6 +651,11 @@ tbody td:first-child{color:var(--ink);font-weight:500}
   </div>
 </div>
 
+<div class="mt2" style="margin-top:14px">
+  <label style="font-size:12px;font-weight:600;font-family:'IBM Plex Mono',monospace;text-transform:uppercase;color:var(--ink2)">EMI changes (EMI becomes this amount from the date, e.g. 1,45,000 → 1,49,000)</label>
+  <div id="ln-emi-list" style="margin-top:8px"></div>
+  <button class="btn bs sm" onclick="addEmiChange()">＋ Add EMI change</button>
+</div>
     <div class="info-box mt2" id="loan-holiday-note" style="margin-top:14px;display:none"></div>
     </div><!-- end ln-cfg-body -->
   </div>
@@ -752,14 +772,14 @@ tbody td:first-child{color:var(--ink);font-weight:500}
 <!-- BUDGET ALLOCATION -->
 <section id="sec-budget" class="sec">
   <div class="sh" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px">
-    <div><h2>Budget Allocation</h2><p>Builder allowance vs what you actually chose — per floor, per segment</p></div>
-    <button class="btn bp sm" onclick="om('mo-floor')">＋ Add Floor</button>
+    <div><h2>Budget Allocation</h2><p>Floor → room → item. Builder's budget vs what you actually chose (material + labour + transport)</p></div>
+    <div class="flex gap2" style="flex-wrap:wrap"><button class="btn bs sm" onclick="loadEstimate()">📋 Load M R Infratech estimate</button><button class="btn bp sm" onclick="om('mo-floor')">＋ Add Floor</button></div>
   </div>
   <div class="sg">
     <div class="sc t1"><div class="sl">Builder Contract</div><div class="sv" id="bg-contract">₹0</div><div class="ss" id="bg-contract-sub"></div></div>
     <div class="sc t3"><div class="sl">Your Effective Cost</div><div class="sv" id="bg-eff">₹0</div><div class="ss" id="bg-eff-sub"></div></div>
     <div class="sc t4"><div class="sl">Saving / (Overrun)</div><div class="sv" id="bg-save">₹0</div><div class="ss">to deduct from builder</div></div>
-    <div class="sc t2"><div class="sl">Paid to Vendors</div><div class="sv" id="bg-paid">₹0</div><div class="ss" id="bg-paid-sub"></div></div>
+    <div class="sc t2"><div class="sl">Effective ₹/sqft</div><div class="sv" id="bg-paid">₹0</div><div class="ss" id="bg-paid-sub"></div></div>
   </div>
   <div id="floor-list"></div>
 </section>
@@ -1128,15 +1148,15 @@ service cloud.firestore {
 </div>
 
 <div class="mo" id="mo-floor"><div class="modal">
-  <h3>Add Floor</h3><p class="msub">Builder rate is the ₹/sqft in your contract for this floor</p>
-  <div class="fd"><label>Floor name</label><input id="fl-name" placeholder="e.g. Floor 1 – Commercial"/></div>
-  <div class="fg mt2" style="grid-template-columns:1fr 1fr 1fr">
-    <div class="fd"><label>Type</label><select id="fl-type"><option>Commercial</option><option>Residential</option><option>Parking</option><option>Other</option></select></div>
-    <div class="fd"><label>Built-up (sqft)</label><input type="number" id="fl-sqft"/></div>
-    <div class="fd"><label>Builder rate (₹/sqft)</label><input type="number" id="fl-rate"/></div>
+  <h3>Add Floor / Package</h3><p class="msub">Contract = built-up × builder rate, or enter a fixed amount (e.g. interiors, lift)</p>
+  <div class="fd"><label>Name</label><input id="fl-name" placeholder="e.g. Floor 1 – Commercial"/></div>
+  <div class="fg mt2" style="grid-template-columns:1fr 1fr 1fr 1fr">
+    <div class="fd"><label>Type</label><select id="fl-type"><option>Commercial</option><option>Residential</option><option>Package</option></select></div>
+    <div class="fd"><label>Built-up sqft</label><input type="number" id="fl-sqft"/></div>
+    <div class="fd"><label>Builder ₹/sqft</label><input type="number" id="fl-rate"/></div>
+    <div class="fd"><label>or Fixed ₹</label><input type="number" id="fl-fixed"/></div>
   </div>
-  <label style="display:flex;gap:8px;margin-top:14px;font-size:13px"><input type="checkbox" id="fl-tpl" checked style="width:auto"/> Pre-add standard segments (flooring, bathroom, kitchen, sanitary, doors, windows)</label>
-  <div class="ma"><button class="btn bs" onclick="cm('mo-floor')">Cancel</button><button class="btn bp" onclick="saveFloor()">✓ Add Floor</button></div>
+  <div class="ma"><button class="btn bs" onclick="cm('mo-floor')">Cancel</button><button class="btn bp" onclick="saveFloor()">✓ Add</button></div>
 </div></div>
 
 <div class="toast" id="toast"></div>
@@ -1634,8 +1654,8 @@ function buildXLSContent(docs){
   });
 
   // Sheet 6: Budget Allocation
-  const bgRows=[row(['Floor','Type','Built-up sqft','Builder ₹/sqft','Segment','Unit','Qty','Allowance/unit','Owner supplied','Material/unit','Labour/unit','Transport','Allowance ₹','Actual ₹','Saving ₹','Paid ₹'].map(hdr))];
-migrateFloors();(S.floors||[]).forEach(f=>(f.segments||[]).forEach(s=>{const c=segCalc(s);bgRows.push(row([cell(f.name),cell(f.type||''),cell(f.builtup,'Number'),cell(f.rate,'Number'),cell(s.name),cell(s.unit),cell(s.qty,'Number'),cell(s.allow,'Number'),cell(s.owner===false?'No':'Yes'),cell(s.mat,'Number'),cell(s.lab,'Number'),cell(s.trans,'Number'),cell(c.A,'Number'),cell(c.U,'Number'),cell(c.save,'Number'),cell(s.paid||0,'Number')]));}));
+  const bgRows=[row(['Floor','Room','Item','Unit','Qty','Budget rate','Mine?','Material/unit','Labour/unit','Transport','Budget ₹','Used ₹','Saving ₹'].map(hdr))];
+  migrateFloors();S.floors.forEach(f=>f.rooms.forEach(r=>r.lines.forEach(l=>{const c=lc(f,l);bgRows.push(row([cell(f.name),cell(r.name),cell(l.name),cell(l.unit),cell(c.q,'Number'),cell(l.b||0,'Number'),cell(l.own?'Yes':'No'),cell(l.mat||0,'Number'),cell(l.lab||0,'Number'),cell(l.tr||0,'Number'),cell(c.A,'Number'),cell(c.U,'Number'),cell(c.s,'Number')]));})));
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <?mso-application progid="Excel.Sheet"?>
@@ -1875,6 +1895,7 @@ function initFirestore(){
   try{
     if(!firebase.apps.length)firebase.initializeApp(FB_CONFIG);
     db=firebase.firestore();
+    try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{});}catch(_){}
     fsConnected=true;
     localStorage.setItem('bl_fsDocId',fsDocId);
     updDrvUI(true);
@@ -2732,7 +2753,8 @@ function selectLoan(id, save) {
   document.getElementById('ln-holiday-emi').value = saved.holidayEmi || 'full_emi';
   document.getElementById('ln-emi-override').value = saved.emiOverride || 0;
   document.getElementById('ln-emi-start').value = saved.emiStart || '';
-  loanRates=(saved.rates||[]).map(r=>({...r}));renderRateList();document.getElementById('ln-rate-mode').value=saved.rateMode||'keep';
+  loanRates=(saved.rates||[]).map(r=>({...r}));renderRateList();
+  loanEmis=(saved.emis||[]).map(r=>({...r}));renderEmiList();document.getElementById('ln-rate-mode').value=saved.rateMode||'keep';
 
   recalcLoan();
 }
@@ -2758,7 +2780,8 @@ function saveLoanConfig() {
     holidayEmi: document.getElementById('ln-holiday-emi').value,
     emiStart: document.getElementById('ln-emi-start').value || '',
     emiOverride: parseFloat(document.getElementById('ln-emi-override').value) || 0,
-    rates: loanRates.filter(r=>r.from&&r.rate>0), rateMode: document.getElementById('ln-rate-mode').value,
+    rates: loanRates.filter(r=>r.from&&r.rate>0),
+    emis: loanEmis.filter(r=>r.from&&r.emi>0), rateMode: document.getElementById('ln-rate-mode').value,
   };
   localStorage.setItem('bl_loan_cfg_' + selectedLoanId, JSON.stringify(cfg));
   // Also persist into S so it syncs via Firebase
@@ -2869,6 +2892,7 @@ function calcDayAccurateInterest(openingPrincipal,newDisb,adjThisMonth,emiDay,em
   let capInt = 0;       // capitalised interest (only in 'none' mode)
   let emiRecalcDone = false;
 
+  let emiLock=0;
   let prevRate=null;
   for (let m = 0; m < totalTenure + 120; m++) { // +60 buffer for edge cases
     const monthIdx = (sm - 1 + m);
@@ -2880,6 +2904,7 @@ function calcDayAccurateInterest(openingPrincipal,newDisb,adjThisMonth,emiDay,em
     const isPast    = monthYM < todayYM;
     const isCurrent = monthYM === todayYM;
     const rNow=rateOn(monthKey+'-'+String(new Date(yearNum,monthNum+1,0).getDate()).padStart(2,'0'),cfg);
+    const emiNow=emiOn(monthKey+'-'+String(Math.min(emiDay,28)).padStart(2,'0'),cfg);if(emiNow>0){stdEMI=emiNow;emiLock=emiNow;}
 
     // ── Opening balance BEFORE this month's activity ──
     const openingBal = principal + capInt;
@@ -2968,6 +2993,7 @@ function calcDayAccurateInterest(openingPrincipal,newDisb,adjThisMonth,emiDay,em
         capInt = 0;
       }
       if(prevRate!==null&&rNow!==prevRate&&cfg.rateMode==='recalc'&&cfg.emiOverride===0){const rm=totalTenure-m,ab=principal+capInt,mr=rNow/1200;if(rm>0&&ab>0)stdEMI=Math.round(ab*mr*Math.pow(1+mr,rm)/(Math.pow(1+mr,rm)-1));}
+      if(emiLock)stdEMI=emiLock;
       const balWithInterest = principal + capInt + interest;
       emiPaid = Math.min(stdEMI, balWithInterest);
       intPaid = Math.min(interest, emiPaid);
@@ -3789,54 +3815,114 @@ function setRate(i,k,v){loanRates[i][k]=k==='rate'?(parseFloat(v)||0):v;recalcLo
 function delRate(i){loanRates.splice(i,1);renderRateList();recalcLoan();}
 function rateOn(d,cfg){let r=cfg.rate;(cfg.rates||[]).filter(x=>x.from&&x.rate>0).sort((a,b)=>a.from.localeCompare(b.from)).forEach(x=>{if(x.from<=d)r=x.rate});return r;}
 
+let loanEmis=[];
+function renderEmiList(){document.getElementById('ln-emi-list').innerHTML=loanEmis.map((r,i)=>`<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap"><span style="font-size:12px;color:var(--muted)">From</span><input type="date" value="${r.from||''}" style="padding:6px 8px;border:1.5px solid var(--border);border-radius:8px" onchange="setEmiCh(${i},'from',this.value)"><span style="font-size:12px">EMI ₹</span><input type="number" value="${r.emi||''}" style="width:120px;padding:6px 8px;border:1.5px solid var(--border);border-radius:8px" onchange="setEmiCh(${i},'emi',this.value)"><button class="btn bd sm" onclick="delEmiCh(${i})">×</button></div>`).join('')||'<div style="font-size:12px;color:var(--muted)">No EMI changes — the calculated/fixed EMI applies throughout</div>';}
+function addEmiChange(){loanEmis.push({from:'',emi:''});renderEmiList();}
+function setEmiCh(i,k,v){loanEmis[i][k]=k==='emi'?(parseFloat(v)||0):v;recalcLoan();}
+function delEmiCh(i){loanEmis.splice(i,1);renderEmiList();recalcLoan();}
+function emiOn(d,cfg){let e=0;(cfg.emis||[]).filter(x=>x.from&&x.emi>0).sort((a,b)=>a.from.localeCompare(b.from)).forEach(x=>{if(x.from<=d)e=x.emi});return e;}
 const gv=i=>document.getElementById(i).value;
-const SEG_PRESETS=[['Room Flooring','sqft'],['Bathroom Flooring','sqft'],['Bathroom Wall Tiles','sqft'],['Kitchen (platform/dado/sink)','item'],['Sanitary Ware & CP Fittings','room'],['Main Door','item'],['Internal Doors','item'],['Windows','sqft'],['Electrical Fittings','room'],['Painting','sqft'],['Waterproofing','sqft'],['Parking/Corridor Tiles','sqft'],['Staircase Granite','item'],['Lift','item'],['Custom…','item']];
-const SEG_TEMPLATE=['Room Flooring','Bathroom Flooring','Bathroom Wall Tiles','Kitchen (platform/dado/sink)','Sanitary Ware & CP Fittings','Main Door','Windows'];
-function newSeg(n){const p=SEG_PRESETS.find(x=>x[0]===n);return{id:uid(),name:n,unit:p?p[1]:'item',qty:0,allow:0,mat:0,lab:0,trans:0,owner:true,paid:0};}
-function segCalc(s){const A=(s.qty||0)*(s.allow||0);const U=s.owner===false?A:(s.qty||0)*((s.mat||0)+(s.lab||0))+(s.trans||0);return{A,U,save:A-U};}
-function floorCalc(f){let A=0,U=0,paid=0;(f.segments||[]).forEach(s=>{const c=segCalc(s);A+=c.A;U+=c.U;paid+=(s.paid||0);});const contract=(f.builtup||0)*(f.rate||0),eff=contract-(A-U);return{contract,A,U,save:A-U,eff,effRate:f.builtup?eff/f.builtup:0,paid,unalloc:contract-A};}
-function migrateFloors(){if(S.floors)return;S.floors=(S.budgetZones||[]).map(z=>({id:z.id,name:z.name,type:'Commercial',builtup:z.sqft||0,rate:z.rate||0,segments:(z.categories||[]).map(c=>({id:c.id,name:c.name,unit:'sqft',qty:c.sqft||0,allow:c.rateCommitted||0,mat:c.rateUsed||0,lab:0,trans:0,owner:(c.rateUsed||0)>0,paid:0}))}));}
-function saveFloor(){const name=gv('fl-name').trim();if(!name){toast('Enter floor name','e');return}migrateFloors();const f={id:uid(),name,type:gv('fl-type'),builtup:+gv('fl-sqft')||0,rate:+gv('fl-rate')||0,segments:[]};if(document.getElementById('fl-tpl').checked)SEG_TEMPLATE.forEach(n=>f.segments.push(newSeg(n)));S.floors.push(f);['fl-name','fl-sqft','fl-rate'].forEach(i=>document.getElementById(i).value='');save();cm('mo-floor');renderBudget();toast('✓ Floor added');}
+const E=s=>String(s==null?'':s).replace(/"/g,'&quot;').replace(/</g,'&lt;');
+const num=v=>typeof v==='number'?v:String(v||'').split('+').reduce((s,x)=>s+(parseFloat(x)||0),0); // "900+250+400" works in any rate field
+const M2=10.7639,sq=m=>Math.round(m*M2*100)/100,rt=r=>Math.round(r/M2*100)/100;
+const KEYS=[['mdoor','Main door'],['rdoor','Room doors'],['win','Windows (wood + grill + glass)'],['vent','Ventilators'],['floor','Vitrified flooring'],['wall','Glazed wall tiles (bath/kitchen)'],['plin','Inside plastering'],['pout','Outside plastering'],['dist','Distemper'],['enam','Enamel painting']];
+const SQ=[[2.5,5500],[1.5,5500],[1.5,5500],[1.5,5500],[105,1250],[60,950],[350,240],[450,270],[350,80],[420,100]];
+const DATA={GF:SQ,FF:[[15.25,5500],[12.65,5500],[20.05,5500],[10.25,5000],[250,1200],[120,950],[480,240],[510,268],[480,80],[510,94]],SF:[[20.25,5500],[16.25,5500],[18.64,5500],[11.25,5000],[500,3000],[300,1500],[480,240],[510,268],[480,150],[510,200]]};
+const INT=`Living|TV cabinet|sqft|200|1800
+Living|Design false ceiling|sqft|800|150
+Living|Shoe cabinet|item|2|10000
+Living|L-shape sofa 7-seater|item|2|40000
+Living|Coffee table|item|2|10000
+Living|Parquet & tile|sqft|250|500
+Living|Wall design wooden bands|sqft|16|4000
+Living|Lights|item|15|500
+Kitchen|Modular cabinet with shutter|sqft|400|2050
+Kitchen|Tile|sqft|220|500
+Kitchen|False ceiling|sqft|300|300
+Dining|Design false ceiling|sqft|200|300
+Dining|Chandelier|item|1|30000
+Dining|Parquet & tile|sqft|250|500
+Dining|Lights|item|15|500
+Pooja|Tile|sqft|310|350
+Pooja|Lights|item|5|500
+Store|Wardrobe wall-filled|sqft|200|2400
+Store|Granite fitting for kitchen|item|2|25000
+Master bedroom|False ceiling (wooden)|sqft|400|200
+Master bedroom|King bed with side table|item|2|35000
+Master bedroom|TV unit|sqft|80|500
+Master bedroom|Wardrobe wall-filled|sqft|100|2400
+Master bedroom|Cushion design with panel|sqft|160|950
+Master bedroom|Parquet & tile|sqft|250|500
+Master bedroom|Dressing unit|item|2|15000
+Master bedroom|Lights|item|12|3000
+Bedroom 1|False ceiling (wooden)|sqft|325|200
+Bedroom 1|King bed with side table|item|2|35000
+Bedroom 1|TV unit|sqft|80|1050
+Bedroom 1|Wardrobe wall-filled|sqft|100|2400
+Bedroom 1|Cushion design with panel|sqft|160|950
+Bedroom 1|Parquet & tile|sqft|250|500
+Bedroom 1|Dressing unit|item|2|12000
+Bedroom 1|Lights|item|8|3000
+Bedroom 2|False ceiling|sqft|200|150
+Bedroom 2|King bed with side table|item|2|35000
+Bedroom 2|Wardrobe wall-filled|sqft|60|2400
+Bedroom 2|Parquet & tile|sqft|250|500
+Bedroom 2|Lights|item|8|3000`;
+const EXT=`External|Compound wall (excavation, masonry, plaster)|lump|1|220009
+External|Gate|item|3|25000
+External|Lift|lump|1|1500000
+External|Elevation work|lump|1|200000
+External|Retaining wall|lump|1|500000
+External|External drain|lump|1|150000
+External|Ramp|lump|1|100000
+External|Rainwater harvesting pit|lump|1|2500000
+External|DG|lump|1|250000`;
+const ROOM_TPL={'Bathroom':[['Floor tile','sqft','floor'],['Wall tile','sqft','wall'],['Door','item','rdoor'],['Sanitary & CP fittings','item',''],['Waterproofing','sqft','']],'Bedroom':[['Flooring','sqft','floor'],['Door','item','rdoor'],['Wardrobe / interiors','sqft','']],'Living / Hall':[['Flooring','sqft','floor'],['False ceiling','sqft','']],'Kitchen':[['Flooring','sqft','floor'],['Dado / wall tile','sqft','wall'],['Platform & sink','item','']],'Dining':[['Flooring','sqft','floor']],'Balcony / Utility':[['Flooring','sqft','floor']],'Staircase / Lobby':[['Flooring','sqft','floor']],'Custom room':[]};
+function mkLine(n,u,k,q,b,own){return{id:uid(),name:n,unit:u,qty:q||0,b:b||0,own:!!own,mat:0,lab:0,tr:0,k:k||''};}
+function migrateFloors(){if(!S.floors)S.floors=[];S.floors.forEach(f=>{if(f.segments&&!f.rooms){f.rooms=[{id:uid(),name:'Floor-wide',lines:f.segments.map(s=>({id:s.id,name:s.name,unit:s.unit,qty:s.qty,b:s.allow,own:s.owner!==false,mat:s.mat,lab:s.lab,tr:s.trans,k:''}))}];f.est=[];delete f.segments;}if(!f.rooms)f.rooms=[];if(!f.est)f.est=[];});}
+// effective qty: "remainder" lines = estimate qty minus what you've assigned to rooms
+function lq(f,l){if(!l.rem)return l.qty||0;const e=f.est.find(x=>x.k===l.k);if(!e)return l.qty||0;let o=0;f.rooms.forEach(r=>r.lines.forEach(x=>{if(x!==l&&!x.rem&&x.k===l.k)o+=x.qty||0;}));return Math.max(0,e.qty-o);}
+function lc(f,l){const q=lq(f,l),A=q*(l.b||0),U=l.own?q*((l.mat||0)+(l.lab||0))+(l.tr||0):A;return{q,A,U,s:A-U};}
+function fc(f){let A=0,U=0;f.rooms.forEach(r=>r.lines.forEach(l=>{const c=lc(f,l);A+=c.A;U+=c.U;}));const contract=f.fixed>0?f.fixed:(f.builtup||0)*(f.rate||0),eff=contract-(A-U);return{contract,A,U,s:A-U,eff,er:f.builtup?eff/f.builtup:0,bal:contract-A};}
 const flr=id=>S.floors.find(f=>f.id===id);
-function setFloor(id,k,v){flr(id)[k]=(k==='name'||k==='type')?v:(parseFloat(v)||0);save();renderBudget();}
-function addSeg(fid){let n=gv('pre-'+fid);if(n==='Custom…'){n=prompt('Segment name');if(!n)return}flr(fid).segments.push(newSeg(n));save();renderBudget();}
-function setSeg(fid,sid,k,v){const s=flr(fid).segments.find(s=>s.id===sid);s[k]=(k==='name'||k==='unit'||k==='owner')?v:(parseFloat(v)||0);save();renderBudget();}
-function delSeg(fid,sid){if(!confirm('Delete this segment?'))return;const f=flr(fid);f.segments=f.segments.filter(s=>s.id!==sid);save();renderBudget();}
-function delFloor(id){if(!confirm('Delete this floor and all its segments?'))return;S.floors=S.floors.filter(f=>f.id!==id);save();renderBudget();}
-function dupFloor(id){const f=flr(id),c=JSON.parse(JSON.stringify(f));c.id=uid();c.name=f.name+' (copy)';c.segments.forEach(s=>{s.id=uid();s.paid=0});S.floors.push(c);save();renderBudget();toast('Floor duplicated — rename it & adjust area/rate');}
-function renderBudget(){
-  migrateFloors();const fl=S.floors||[];let T={contract:0,eff:0,save:0,paid:0,sqft:0};
-  document.getElementById('floor-list').innerHTML=fl.length?fl.map(f=>{
-    const c=floorCalc(f);T.contract+=c.contract;T.eff+=c.eff;T.save+=c.save;T.paid+=c.paid;T.sqft+=f.builtup||0;
-    const col=c.save>=0?'excess-pos':'excess-neg';
-    const rows=(f.segments||[]).map(s=>{const x=segCalc(s),on=s.owner!==false;return `<div class="seg-row" style="${on?'':'opacity:.65'}">
-      <input type="text" value="${s.name}" onchange="setSeg('${f.id}','${s.id}','name',this.value)"/>
-      <select onchange="setSeg('${f.id}','${s.id}','unit',this.value)">${['sqft','item','room'].map(u=>`<option ${s.unit===u?'selected':''}>${u}</option>`).join('')}</select>
-      <input type="number" value="${s.qty||0}" onchange="setSeg('${f.id}','${s.id}','qty',this.value)"/>
-      <input type="number" value="${s.allow||0}" onchange="setSeg('${f.id}','${s.id}','allow',this.value)"/>
-      <input type="checkbox" ${on?'checked':''} title="Owner supplies this (builder deducts allowance)" onchange="setSeg('${f.id}','${s.id}','owner',this.checked)"/>
-      <input type="number" value="${s.mat||0}" ${on?'':'disabled'} onchange="setSeg('${f.id}','${s.id}','mat',this.value)"/>
-      <input type="number" value="${s.lab||0}" ${on?'':'disabled'} onchange="setSeg('${f.id}','${s.id}','lab',this.value)"/>
-      <input type="number" value="${s.trans||0}" ${on?'':'disabled'} onchange="setSeg('${f.id}','${s.id}','trans',this.value)"/>
-      <span class="cat-computed">${fmt(x.A)}</span><span class="cat-computed">${fmt(x.U)}</span>
-      <span class="${x.save>=0?'excess-pos':'excess-neg'}">${x.save>=0?'+':''}${fmt(x.save)}</span>
-      <input type="number" value="${s.paid||0}" title="Paid so far to vendors" onchange="setSeg('${f.id}','${s.id}','paid',this.value)"/>
-      <button class="btn bd sm" onclick="delSeg('${f.id}','${s.id}')">×</button></div>`}).join('')||'<div class="empty" style="padding:14px"><p>No segments yet</p></div>';
-    return `<div class="zone-card">
-      <div class="zone-head"><div>
-        <input value="${f.name}" onchange="setFloor('${f.id}','name',this.value)" style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;border:none;background:transparent;color:var(--ink)"/>
-        <div class="zone-sub">${f.type||''} · <input type="number" value="${f.builtup||0}" onchange="setFloor('${f.id}','builtup',this.value)" style="width:80px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:2px 6px"/> sqft × ₹<input type="number" value="${f.rate||0}" onchange="setFloor('${f.id}','rate',this.value)" style="width:80px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:2px 6px"/>/sqft builder rate</div></div>
-        <div style="text-align:right"><div class="zone-sub">Builder rate → your effective rate</div><div class="${col}" style="font-family:'Playfair Display',serif;font-size:22px">₹${f.rate||0} → ₹${Math.round(c.effRate)}</div></div></div>
-      <div class="floor-kpis"><div><small>Builder contract</small><b>${fmt(c.contract)}</b></div><div><small>Your effective cost</small><b>${fmt(c.eff)}</b></div><div><small>Saving / (overrun)</small><b class="${col}">${c.save>=0?'+':''}${fmt(c.save)}</b></div><div><small>Allowances carved out</small><b>${fmt(c.A)}</b></div><div><small>Builder's own scope (balance)</small><b style="${c.unalloc<0?'color:var(--danger)':''}">${fmt(c.unalloc)}</b></div><div><small>Paid to vendors</small><b>${fmt(c.paid)}</b></div></div>
-      <div class="cat-table-wrap"><div class="seg-row hd"><span>Segment</span><span>Unit</span><span>Qty</span><span>Builder allow/unit</span><span>Mine?</span><span>Material/unit</span><span>Labour/unit</span><span>Transport (lump)</span><span>Allowance ₹</span><span>Actual ₹</span><span>Saving</span><span>Paid ₹</span><span></span></div>${rows}</div>
-      <div class="mt2 flex gap2" style="flex-wrap:wrap"><select id="pre-${f.id}" style="padding:7px 10px;border:1.5px solid var(--border);border-radius:8px">${SEG_PRESETS.map(p=>`<option>${p[0]}</option>`).join('')}</select><button class="btn bs sm" onclick="addSeg('${f.id}')">＋ Add Segment</button><button class="btn bs sm" onclick="dupFloor('${f.id}')">⧉ Duplicate Floor</button><button class="btn bd sm" onclick="delFloor('${f.id}')">Delete Floor</button></div></div>`;
-  }).join(''):'<div class="empty"><div class="ei">🧮</div><p>No floors yet</p><small>Add a floor with its built-up area and builder rate</small></div>';
-  const set=(i,v)=>document.getElementById(i).textContent=v;
-  set('bg-contract',fmt(T.contract));set('bg-contract-sub',T.sqft?`₹${Math.round(T.contract/T.sqft)}/sqft avg · ${T.sqft} sqft`:'');
-  set('bg-eff',fmt(T.eff));set('bg-eff-sub',T.sqft?`₹${Math.round(T.eff/T.sqft)}/sqft avg`:'');
-  set('bg-save',(T.save>=0?'+':'')+fmt(T.save));document.getElementById('bg-save').style.color=T.save>=0?'var(--success)':'var(--danger)';
-  set('bg-paid',fmt(T.paid));set('bg-paid-sub',T.eff?Math.round(T.paid/T.eff*100)+'% of effective cost':'');
-}
+function loadEstimate(){if(S.floors&&S.floors.length&&!confirm('Replace the current budget floors with the M R Infratech estimate?'))return;
+ const F=[];
+ [['Ground Floor – Commercial + Parking','Commercial',3565056,2000,'GF'],['First Floor – Commercial','Commercial',3463016,2000,'FF'],['Second Floor – Residential','Residential',5591866,2400,'SF'],['Third Floor – Residential','Residential',5591866,2400,'SF']].forEach(([n,t,tot,rate,k])=>{
+  const est=KEYS.map((K,i)=>({k:K[0],name:K[1],unit:'sqft',qty:sq(DATA[k][i][0]),rate:rt(DATA[k][i][1])}));
+  const lines=est.map(e=>{const l=mkLine(e.name,'sqft',e.k,0,e.rate,false);l.rem=true;return l;});
+  F.push({id:uid(),name:n,type:t,builtup:Math.round(tot/rate),rate,fixed:0,est,rooms:[{id:uid(),name:'Floor-wide (unsplit remainder)',lines}]});});
+ const pk=(n,fixed,rows)=>{const R={};rows.trim().split('\n').forEach(s=>{const[r,nm,u,q,b]=s.split('|');(R[r]=R[r]||[]).push(mkLine(nm,u,'',+q,+b,false));});F.push({id:uid(),name:n,type:'Package',builtup:0,rate:0,fixed,est:[],rooms:Object.entries(R).map(([name,lines])=>({id:uid(),name,lines}))});};
+ pk('Interiors (Part B)',4630000,INT);pk('External development (Part C)',5715018,EXT);
+ pk('Plumbing & Electrical (7.5% + 7.5%)',2731770,'Plumbing|Water supply & sanitary fittings|lump|1|1365885\nElectrical|Electrification works|lump|1|1365885');
+ S.floors=F;save();renderBudget();toast('✓ Estimate loaded — areas are derived from the quote totals, please correct them');}
+function saveFloor(){const name=gv('fl-name').trim();if(!name){toast('Enter a name','e');return}migrateFloors();S.floors.push({id:uid(),name,type:gv('fl-type'),builtup:+gv('fl-sqft')||0,rate:+gv('fl-rate')||0,fixed:+gv('fl-fixed')||0,est:[],rooms:[]});['fl-name','fl-sqft','fl-rate','fl-fixed'].forEach(i=>document.getElementById(i).value='');save();cm('mo-floor');renderBudget();}
+function setFloor(id,k,v){flr(id)[k]=(k==='name'||k==='type')?v:num(v);save();renderBudget();}
+function delFloor(id){if(!confirm('Delete this floor and everything in it?'))return;S.floors=S.floors.filter(f=>f.id!==id);save();renderBudget();}
+function dupFloor(id){const c=JSON.parse(JSON.stringify(flr(id)));c.id=uid();c.name+=' (copy)';c.rooms.forEach(r=>{r.id=uid();r.lines.forEach(l=>l.id=uid())});S.floors.push(c);save();renderBudget();toast('Duplicated — rename and adjust area');}
+function addRoom(fid){const t=gv('tpl-'+fid),f=flr(fid),n=prompt('Room name',t==='Custom room'?'':t+' '+(f.rooms.filter(r=>r.name.startsWith(t)).length+1));if(!n)return;
+ f.rooms.push({id:uid(),name:n,lines:ROOM_TPL[t].map(([nm,u,k])=>{const e=f.est.find(x=>x.k===k);return mkLine(nm,u,k,0,e?e.rate:0,true);})});save();renderBudget();}
+function setRoom(fid,rid,v){flr(fid).rooms.find(r=>r.id===rid).name=v;save();}
+function delRoom(fid,rid){if(!confirm('Delete this room?'))return;const f=flr(fid);f.rooms=f.rooms.filter(r=>r.id!==rid);save();renderBudget();}
+function addLine(fid,rid){flr(fid).rooms.find(r=>r.id===rid).lines.push(mkLine('New item','sqft','',0,0,true));save();renderBudget();}
+function setLn(fid,rid,lid,k,v){const l=flr(fid).rooms.find(r=>r.id===rid).lines.find(x=>x.id===lid);l[k]=(k==='name'||k==='unit'||k==='own')?v:num(v);save();renderBudget();}
+function delLn(fid,rid,lid){const r=flr(fid).rooms.find(r=>r.id===rid);r.lines=r.lines.filter(l=>l.id!==lid);save();renderBudget();}
+function lineHTML(f,r,l){const c=lc(f,l),a=`'${f.id}','${r.id}','${l.id}'`,T=(k,dis)=>`<input type="text" inputmode="decimal" value="${l[k]||0}" ${dis?'disabled':''} onchange="setLn(${a},'${k}',this.value)"/>`,C=(lab,x)=>`<div class="c" data-l="${lab}">${x}</div>`;
+ return `<div class="ln" style="${l.own?'':'opacity:.8'}">${C('Item',`<input type="text" value="${E(l.name)}" onchange="setLn(${a},'name',this.value)"/>`)}${C('Unit',`<select onchange="setLn(${a},'unit',this.value)">${['sqft','item','room','lump'].map(u=>`<option ${l.unit===u?'selected':''}>${u}</option>`).join('')}</select>`)}${C('Qty',l.rem?`<input type="text" value="${Math.round(c.q*100)/100}" disabled title="Auto: estimate qty − qty assigned to rooms"/>`:T('qty'))}${C('Budget rate',T('b'))}${C('Mine?',`<input type="checkbox" ${l.own?'checked':''} title="Tick when YOU buy this (builder deducts the budget)" onchange="setLn(${a},'own',this.checked)"/>`)}${C('Material/unit',T('mat',!l.own))}${C('Labour/unit',T('lab',!l.own))}${C('Transport (lump)',T('tr',!l.own))}${C('Budget ₹',`<span class="cat-computed">${fmt(c.A)}</span>`)}${C('Used ₹',`<span class="cat-computed">${fmt(c.U)}</span>`)}${C('Saving',`<span class="${c.s>=0?'excess-pos':'excess-neg'}">${c.s>=0?'+':''}${fmt(c.s)}</span>`)}<button class="btn bd sm" onclick="delLn(${a})">×</button></div>`;}
+function floorHTML(f){const c=fc(f),col=c.s>=0?'excess-pos':'excess-neg',I=(k,w)=>`<input type="text" inputmode="decimal" value="${f[k]||0}" style="width:${w}px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:3px 6px" onchange="setFloor('${f.id}','${k}',this.value)"/>`;
+ const over=f.est.filter(e=>{let o=0;f.rooms.forEach(r=>r.lines.forEach(x=>{if(!x.rem&&x.k===e.k)o+=x.qty||0}));return o>e.qty+.01}).map(e=>e.name);
+ const rooms=f.rooms.map(r=>{let A=0,U=0;r.lines.forEach(l=>{const x=lc(f,l);A+=x.A;U+=x.U});return `<div class="room"><div class="room-h"><input value="${E(r.name)}" onchange="setRoom('${f.id}','${r.id}',this.value)"/><span style="font-size:12px;color:var(--muted)">Budget ${fmt(A)} · Used ${fmt(U)} · <b class="${A-U>=0?'excess-pos':'excess-neg'}">${A-U>=0?'+':''}${fmt(A-U)}</b> <button class="btn bd sm" onclick="delRoom('${f.id}','${r.id}')">×</button></span></div><div class="rscroll"><div class="ln hd"><span>Item</span><span>Unit</span><span>Qty</span><span>Budget rate</span><span>Mine?</span><span>Material</span><span>Labour</span><span>Transport</span><span>Budget ₹</span><span>Used ₹</span><span>Saving</span><span></span></div>${r.lines.map(l=>lineHTML(f,r,l)).join('')}</div><button class="btn bs sm mt1" onclick="addLine('${f.id}','${r.id}')">＋ Add item</button></div>`}).join('')||'<div class="empty" style="padding:14px"><p>No rooms yet — add one below</p></div>';
+ return `<div class="zone-card"><div class="zone-head"><div><input value="${E(f.name)}" onchange="setFloor('${f.id}','name',this.value)" style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;border:none;background:transparent;color:var(--ink);max-width:100%"/><div class="zone-sub">${E(f.type)} · ${I('builtup',70)} sqft × ₹${I('rate',70)}/sqft${f.fixed>0||f.type==='Package'?` · fixed ₹${I('fixed',100)}`:''}</div></div>${f.builtup>0?`<div style="text-align:right"><div class="zone-sub">Builder → your effective ₹/sqft</div><div class="${col}" style="font-family:'Playfair Display',serif;font-size:22px">₹${Math.round(c.contract/f.builtup)} → ₹${Math.round(c.er)}</div></div>`:''}</div>
+ <div class="floor-kpis"><div><small>Builder contract</small><b>${fmt(c.contract)}</b></div><div><small>Your effective cost</small><b>${fmt(c.eff)}</b></div><div><small>Saving / (overrun)</small><b class="${col}">${c.s>=0?'+':''}${fmt(c.s)}</b></div><div><small>Itemised budget</small><b>${fmt(c.A)}</b></div><div><small>Builder's own scope (balance)</small><b style="${c.bal<0?'color:var(--danger)':''}">${fmt(c.bal)}</b></div></div>
+ ${over.length?`<div class="warn-box">⚠ Rooms use more than the estimate quantity for: ${over.join(', ')}</div>`:''}${rooms}
+ <div class="mt2 flex gap2" style="flex-wrap:wrap"><select id="tpl-${f.id}" style="padding:7px 10px;border:1.5px solid var(--border);border-radius:8px">${Object.keys(ROOM_TPL).map(t=>`<option>${t}</option>`).join('')}</select><button class="btn bs sm" onclick="addRoom('${f.id}')">＋ Add Room</button><button class="btn bs sm" onclick="dupFloor('${f.id}')">⧉ Duplicate</button><button class="btn bd sm" onclick="delFloor('${f.id}')">Delete</button></div></div>`;}
+function renderBudget(){migrateFloors();const fl=S.floors,y=window.scrollY;let T={c:0,e:0,s:0,sq:0,ac:0,ae:0};
+ document.getElementById('floor-list').innerHTML=fl.length?fl.map(floorHTML).join(''):'<div class="empty"><div class="ei">🧮</div><p>No floors yet</p><small>Tap "Load M R Infratech estimate" or add a floor</small></div>';
+ fl.forEach(f=>{const c=fc(f);T.c+=c.contract;T.e+=c.eff;T.s+=c.s;if(f.builtup>0){T.sq+=f.builtup;T.ac+=c.contract;T.ae+=c.eff;}});
+ const set=(i,v)=>document.getElementById(i).textContent=v;
+ set('bg-contract',fmt(T.c));set('bg-contract-sub',T.sq?`₹${Math.round(T.ac/T.sq)}/sqft avg on ${T.sq} sqft`:'');
+ set('bg-eff',fmt(T.e));set('bg-eff-sub',T.c?Math.round(T.s/T.c*1000)/10+'% vs contract':'');
+ set('bg-save',(T.s>=0?'+':'')+fmt(T.s));document.getElementById('bg-save').style.color=T.s>=0?'var(--success)':'var(--danger)';
+ set('bg-paid',T.sq?'₹'+Math.round(T.ae/T.sq):'—');set('bg-paid-sub',T.sq?`vs ₹${Math.round(T.ac/T.sq)} builder`:'');window.scrollTo(0,y);}
 
 function downloadJSON(){const a=document.createElement('a');a.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(S,null,1));a.download='BuildLedger_'+new Date().toISOString().split('T')[0]+'.json';a.click();}
 function restoreJSON(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=x=>{try{const d=JSON.parse(x.target.result),data=d.data||d;if(!data.sources||!data.expenses)throw 0;if(!confirm('Replace ALL current data (and cloud, if connected) with this backup?'))return;S=data;save();location.reload();}catch(_){toast('Not a valid BuildLedger backup','e')}};r.readAsText(f);}
@@ -3850,7 +3936,7 @@ function init(){
   document.getElementById('us-date').value=today;
   renderDash();refreshDrops();renderCats();
   // Auto-reconnect Firebase if previously connected
-  const savedDocId=localStorage.getItem('bl_fsDocId');
+  const savedDocId=localStorage.getItem('bl_fsDocId')||'shared'; // auto-connect on every device
   if(savedDocId){
     fsDocId=savedDocId;
     // Silent reconnect — no toast, just reconnect
@@ -3860,6 +3946,9 @@ function init(){
   document.querySelectorAll('.mo').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)m.classList.remove('open')}));
   document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.mo').forEach(m=>m.classList.remove('open'))});
 }
+window.addEventListener('online',()=>{toast('Back online — syncing','i');if(fsConnected&&db)fsWrite();});
+window.addEventListener('offline',()=>toast('Offline — changes will sync when you reconnect','i'));
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 init();
 </script>
 </body>
